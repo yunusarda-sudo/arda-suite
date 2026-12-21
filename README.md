@@ -1,167 +1,139 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="AegisOS Banner" width="100%" />
-</p>
+# ARDA Suite
+
+[![Full CI](https://github.com/yunusarda-sudo/arda-suite/actions/workflows/full-ci.yml/badge.svg)](https://github.com/yunusarda-sudo/arda-suite/actions/workflows/full-ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)
+
+ARDA Suite is a monorepo with two independent, local-first components:
+
+| Component | Directory | What it is |
+| :--- | :--- | :--- |
+| **Jarvis + ARDA Core** | [`apps/jarvis/`](apps/jarvis/) | macOS menu bar voice assistant, headless Linux/Raspberry Pi daemon, and a bounded agent execution runtime ([`apps/jarvis/arda/`](apps/jarvis/arda/)) |
+| **Shared Memory** | [`services/memory/`](services/memory/) | Standalone vector/graph memory service with MCP (stdio and HTTP) and a local web dashboard |
+
+Each component has its own Python virtual environment, dependencies, installers and test suite. Neither imports the other's source tree; they talk through the memory/configuration boundary. Ollama and Qdrant are external local services and are not vendored. See [Product layout and data policy](docs/PRODUCT_LAYOUT.md).
 
 <p align="center">
-  <a href="https://github.com/yunusarda-sudo/arda-suite/actions/workflows/full-ci.yml"><img src="https://github.com/yunusarda-sudo/arda-suite/actions/workflows/full-ci.yml/badge.svg" alt="Full CI Status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="Apache 2.0 License" /></a>
-  <img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+" />
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Raspberry%20Pi-lightgrey.svg" alt="Platforms" />
-  <img src="https://img.shields.io/badge/memory-mem0%20%2B%20Qdrant-brightgreen.svg" alt="Memory" />
-  <img src="https://img.shields.io/badge/protocol-MCP%20HTTP-orange.svg" alt="MCP" />
-  <img src="https://img.shields.io/badge/security-bounded%20execution-purple.svg" alt="Security" />
-</p>
-
----
-
-**AegisOS** (formerly ARDA Suite) is a local-first desktop assistant and verifiable bounded agent runtime for macOS, Linux, and Raspberry Pi. It bridges the gap between **user intent and safe execution**—providing hands-free voice assistance and direct-cursor dictation for daily tasks, while constraining autonomous coding and research agents behind explicit permission gates, isolated sandbox runtimes, and a persistent shared memory brain.
-
-Every component is independently deployable with its own Python environment, explicit boundaries, and testable invariants.
-
-<p align="center">
-  <img src="assets/architecture-flow.svg" alt="AegisOS Architecture Flow" width="100%" />
+  <img src="assets/architecture-flow.svg" alt="Request flow: user input, Jarvis and ARDA Core, permission gate (AUTO / CONFIRM / DENY), execution, Shared Memory service" width="100%" />
 </p>
 
 ---
 
-## 🏛️ Core Pillars
+## `apps/jarvis/` — assistant and execution runtime
 
-- 🎙️ **Jarvis Desktop Assistant (`apps/jarvis`)**
-  - **Voice & Push-to-Talk (`⌘⇧A`)**: macOS menu bar voice assistant with instant push-to-talk, conversation memory, and optional offline wake word.
-  - **Wispr Flow-Style Dictation (`⌘⇧D`)**: Floating dictation emblem that transcribes spoken voice locally and pastes directly into the active cursor in any app.
-  - **Desktop Automations & Notes**: Native macOS system controls (apps, volume, timer, screen lock) and automatic Obsidian vault task and note sync.
-  - **Cross-Platform**: Headless background daemon mode for Linux and Raspberry Pi with offline Vosk speech recognition.
-  - **Distribution**: Packaged into native macOS `.app` bundle or installable `.dmg` (`make app`, `make dmg`).
+**Desktop assistant (macOS)**
+- Menu bar app with push-to-talk (`⌘⇧A`): speak a request, Jarvis interprets and acts on it.
+- Dictation emblem (`⌘⇧D`): a small floating emblem that transcribes speech and pastes the text at the active cursor.
+- macOS actions (apps, volume, timers, screen lock and similar) and Obsidian note/task sync.
+- Local speech-to-text (MLX Whisper / Parakeet) and local LLM via Ollama by default; cloud providers are opt-in.
 
-- 🛡️ **Verifiable Bounded Execution (`apps/jarvis/arda`)**
-  - **Permission Gates**: Every tool invocation is governed by an explicit `AUTO / CONFIRM / DENY` policy.
-  - **Sandbox Isolation**: Worker fleet executes inside digest-pinned, rootless Podman containers with zero network egress and isolated Git working trees.
-  - **Lease Fencing & CAS**: Core remains the sole authority for advancing accepted Git refs; workers create candidates but cannot publish without Core verification.
-  - **Step Verification & Audit Trails**: Multi-step plans are cryptographically verified; full audit trails are recorded for post-mortem inspection.
-  - **Local-First Privacy**: Powered by local Ollama models by default; cloud LLM providers are strictly opt-in.
+**Headless daemon (Linux / Raspberry Pi)**
+- Runs as a `systemd --user` service with offline Vosk wake-word recognition (`make install-rpi-service`, `make rpi-status`, `make rpi-logs`).
 
-- 🧠 **Persistent Central Brain (`services/memory`)**
-  - **Vector Memory**: Standalone service powered by [mem0](https://github.com/mem0ai/mem0) and [Qdrant](https://qdrant.tech/) vector storage.
-  - **Model Context Protocol (MCP)**: Standardized stdio and authenticated HTTP MCP interfaces with bearer-token security.
-  - **Reflexion & Learning**: Automated lesson extraction from operational failures, rule engine, and token accounting.
-  - **Control Center & Dashboard**: Real-time management UI, job cancellation, automated compaction, and retrieval evaluation harness.
+**Bounded execution runtime (`apps/jarvis/arda/`)**
+- Tool permission policy: every tool call is classified `AUTO`, `CONFIRM` or `DENY`.
+- Lease-fenced acceptance: Core is the only component that advances accepted Git refs, using `git update-ref` compare-and-swap; workers produce candidates only.
+- Sandbox executor: workers run in rootless Podman containers.
+- Multi-step planner, step verifier and audit trail.
+- Model gateway with provider routing, fallback and budget tracking.
 
----
+Design records for these pieces live in [`apps/jarvis/docs/plans/`](apps/jarvis/docs/plans/) and [`apps/jarvis/docs/specs/`](apps/jarvis/docs/specs/README.md).
 
-## 🗺️ Architectural Roadmap & Work Packages
+## `services/memory/` — Shared Memory service
 
-AegisOS is built through rigorous, test-driven work packages documented under [`apps/jarvis/docs/plans/`](apps/jarvis/docs/plans/):
+- Memory store built on [mem0](https://github.com/mem0ai/mem0) + [Qdrant](https://qdrant.tech/), with Ollama for embeddings (`nomic-embed-text`) and fact extraction.
+- MCP server over stdio, and over HTTP bound to loopback with bearer-token authentication.
+- Reflexion (lesson extraction from failures), rules and compaction pipelines.
+- Web dashboard bound to loopback. It has **no authentication**; do not expose it to a network.
+- Memory data and credentials live outside the repo (`~/.mem0` and the Qdrant storage directory).
 
-| Package | Focus Area | Key Deliverables | Status |
-| :--- | :--- | :--- | :--- |
-| **P0-A** | [Lease Fencing](apps/jarvis/docs/plans/P0A_LEASE_FENCED_ACCEPTANCE.md) | Core SQLite durable intent, Git update-ref CAS, candidate validation | `Merged` ✅ |
-| **WP-1** | [Sandbox Execution](apps/jarvis/docs/plans/WP1_HERMES_SANDBOX_EXECUTOR.md) | Rootless Podman isolation, single-tool MCP server, cancellation propagation | `Merged` ✅ |
-| **WP-2** | [Autonomous Director](apps/jarvis/docs/plans/WP2_AUTONOMOUS_DIRECTOR.md) | Mission intake, goal breakdown, priority queue, policy evaluation | `Merged` ✅ |
-| **WP-3** | [Worker Fleet](apps/jarvis/docs/plans/WP3_PERSISTENT_WORKER_FLEET.md) | Multi-worker coordination, browser egress adapter, ephemeral sessions | `Merged` ✅ |
-| **WP-4** | [Model Gateway](apps/jarvis/docs/plans/WP4_MODEL_GATEWAY_AND_EVIDENCE_MEMORY.md) | BudgetedModelGateway, provider fallback/cooldown, evidence memory ledger | `Merged` ✅ |
-| **WP-5** | [Control Center & CI](apps/jarvis/docs/plans/WP5_CONTROL_CENTER_CI_PILOT.md) | Versioned job cancellation, full dual-venv GitHub CI, offline backup/restore | `Merged` ✅ |
-| **WP-6** | [Pi & Recovery Gate](apps/jarvis/docs/plans/WP6_PI_HARDWARE_AND_RECOVERY_GATE.md) | Physical device verification, `arda.recovery` rehearsal, daemon lifecycle | `In Progress` 🔄 |
-| **WP-7** | [72h Autonomy Pilot](apps/jarvis/docs/plans/WP7_72H_AUTONOMY_PILOT.md) | 72-hour continuous autonomy pilot, chaos fault injection, go/no-go scorecard | `Planned` 📋 |
-| **WP-8** | [Standalone Packaging](apps/jarvis/docs/plans/WP8_MACOS_STANDALONE_RELEASE.md) | Portable macOS bundle distribution, lazy import decoupling, DMG pipeline | `In Progress` 🔄 |
-| **WP-9** | [External MCP Clients](apps/jarvis/docs/plans/WP9_EXTERNAL_MCP_CLIENTS.md) | Claude Desktop / Code verified configurations, Issue #16 resolved | `Merged` ✅ |
+Details: [Shared Memory README](services/memory/README.md), [install guide](services/memory/docs/INSTALL.md), [Raspberry Pi setup](services/memory/docs/RASPBERRY-PI-SETUP.md), [one brain, many workers](services/memory/docs/SINGLE-BRAIN.md).
 
 ---
 
-## 🔌 Verified Client Ecosystem
+## Status
 
-AegisOS connects seamlessly to modern developer and assistant workflows:
+| Area | Status |
+| :--- | :--- |
+| P0-A, WP-1 … WP-5, WP-9 (lease fencing, sandbox executor, director, worker fleet, model gateway, control center/CI, external MCP clients) | Merged — see [plans](apps/jarvis/docs/plans/) |
+| [WP-6](apps/jarvis/docs/plans/WP6_PI_HARDWARE_AND_RECOVERY_GATE.md) physical Raspberry Pi and recovery gate | **Planned.** The recovery rehearsal script passes in a sandbox; verification on physical Pi hardware has not been done. |
+| [WP-7](apps/jarvis/docs/plans/WP7_72H_AUTONOMY_PILOT.md) 72-hour autonomy pilot | **Planned.** Not started; depends on WP-6. |
+| [WP-8](apps/jarvis/docs/plans/WP8_MACOS_STANDALONE_RELEASE.md) standalone macOS `.app` / `.dmg` | **Planned.** Today `make app` / `make dmg` produce a local **alias** bundle (`py2app -A`) tied to the developer's repo checkout and `.venv`. It does not run on another Mac. See [release targets](apps/jarvis/docs/release-targets.md). |
 
-- 🤖 **Claude Code (CLI):** Connect via `claude mcp add-json mem0-brain` using `headersHelper` and authenticated HTTP transport.
-- 💻 **Claude Desktop:** Verified stdio integration for local brains, and `mcp-remote` secure bridge for remote central brains. See [One Brain, Many Workers](services/memory/docs/SINGLE-BRAIN.md).
-- 📝 **Obsidian:** Automatic Markdown vault synchronization for notes, action items, and task tracking.
-- 📱 **Mobile & Siri Shortcuts:** Loopback-protected Siri Shortcuts integration for voice capture into the shared brain. See [Siri Shortcuts Guide](services/memory/docs/SIRI-SHORTCUTS.md).
+**CI** ([`full-ci.yml`](.github/workflows/full-ci.yml)) runs on Ubuntu with Python 3.11. It creates the two isolated venvs and starts a PulseAudio null sink so audio imports work headless. It then runs shell syntax checks, `compileall`, `pip check`, both test suites (about 1,500+ tests in `apps/jarvis`, 870+ in `services/memory`) and the Pi installer safeguard tests. [`installer-safety.yml`](.github/workflows/installer-safety.yml) re-runs the shell and installer checks when installer paths change.
+
+Green CI shows the code works on a Linux VM. It does not cover microphone access, macOS permissions, Raspberry Pi performance or existing memory data. Those need separate checks on the target machine.
 
 ---
 
-## 🚀 Quickstart
+## Quickstart
 
-### 1. Repository Setup & Test Suites
-
-The repository enforces strict environment isolation between Jarvis and Shared Memory:
+### Run the tests (repo root)
 
 ```bash
-# Setup isolated virtual environments for both components (Python 3.11+)
-make setup-test-env
-
-# Run full test suites and shell security checks
-make test-jarvis    # 1500+ unit and integration tests
-make test-memory    # 870+ vector store and MCP transport tests
-make check-shell    # Validates all shell scripts and bin utilities
+make setup-test-env   # creates apps/jarvis/.venv and services/memory/.venv (uses python3; override with TEST_PYTHON=python3.11)
+make test             # runs test-jarvis and test-memory
+make test-jarvis      # apps/jarvis suite only
+make test-memory      # services/memory suite only
+make check-shell      # bash -n / sh -n over the installer and helper scripts
 ```
 
-### 2. macOS: Jarvis Desktop Assistant
+To use interpreters from somewhere else:
+
+```bash
+make test-jarvis JARVIS_PYTHON=/path/to/python
+make test-memory MEMORY_PYTHON=/path/to/python
+```
+
+`make setup-test-env` installs `apps/jarvis/requirements-rpi.txt` (the headless dependency set used in CI) and `services/memory/requirements-dev.txt`.
+
+### macOS: Jarvis desktop assistant
 
 ```bash
 cd apps/jarvis
-
-# Setup virtual environment and dependencies
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-
-# Configure local preferences
 cp config.local.example.yaml config.local.yaml
 
-# Run tests and doctor check
-make test
-make doctor
+make test      # pytest
+make doctor    # checks permissions, audio, STT and Ollama
+make models    # pre-downloads STT, wake-word and Ollama models
+make run       # starts Jarvis (needs microphone, Ollama and an STT model)
 
-# Build macOS app bundle and distributable DMG
-make app            # Generates dist/Jarvis.app
-make dmg            # Packages installable dist/Jarvis.dmg
+make app       # local alias bundle: dist/Jarvis.app (only works on this Mac)
+make dmg       # wraps that alias bundle into dist/Jarvis.dmg
 ```
 
-> **Automated Setup:** You can also run `./install.sh` inside `apps/jarvis/` for automated installation of Homebrew, ffmpeg, audio libraries, and local Ollama models.
+`./install.sh` in `apps/jarvis/` automates the Homebrew, ffmpeg, audio library and Ollama model setup. `make help` lists all targets. See the [Jarvis README](apps/jarvis/README.md) (Turkish) for usage.
 
-### 3. Linux / Raspberry Pi: Shared Memory & Daemon
+### Linux / Raspberry Pi
 
 ```bash
+# Shared Memory (Qdrant, Ollama, systemd user services; binds to loopback)
 cd services/memory
-
-# Automated Pi installer (Docker, Qdrant, Ollama, systemd)
 ./scripts/install-pi.sh
 
-# Run offline recovery rehearsal (WP-6)
+# Jarvis headless daemon
 cd ../../apps/jarvis
-./scripts/rpi_recovery_rehearsal.sh --exercise-sandbox
+make rpi-check               # read-only preflight
+make install-rpi-service     # installs and starts the systemd user service
+make rpi-recovery-rehearsal  # arda.recovery backup/restore rehearsal (ARGS=... passes flags)
 ```
 
-Review the [Shared Memory Guide](services/memory/README.md) and [Raspberry Pi Setup](services/memory/docs/RASPBERRY-PI-SETUP.md) for full configuration details.
+Before upgrading an existing Pi, back up its memory data and check the points listed in [PRODUCT_LAYOUT.md](docs/PRODUCT_LAYOUT.md#data-migration-boundary).
 
 ---
 
-## 🧩 Architecture & Boundaries
+## Documentation
 
-| Component | Directory | Focus & Capabilities |
-| :--- | :--- | :--- |
-| **Jarvis Assistant** | [`apps/jarvis/`](apps/jarvis/) | Menu bar UI, voice capture, dictation emblem, macOS automation, Linux daemon |
-| **Aegis Core** | [`apps/jarvis/arda/`](apps/jarvis/arda/) | Task intake, permission gates, step verifier, execution bridge, recovery engine |
-| **Shared Memory** | [`services/memory/`](services/memory/) | Vector store, MCP HTTP & stdio servers, dashboard, evaluation harness |
+- [Docs index](docs/README.md)
+- [Jarvis and ARDA Core architecture](apps/jarvis/docs/ARCHITECTURE.md)
+- [Engineering notes](docs/ENGINEERING_NOTES.md)
+- [Recovery runbook](apps/jarvis/docs/RECOVERY.md)
+- [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
 
-Components communicate strictly across documented API and MCP boundaries. Jarvis never imports the memory service source tree directly. See [Product Layout & Data Policy](docs/PRODUCT_LAYOUT.md).
+## License
 
----
-
-## 📚 Technical Documentation
-
-For in-depth architectural specifications, ADRs, and verification records:
-
-- 📖 **Documentation Hub:** [Maintainer guides and component index](docs/README.md)
-- 📐 **Architecture Deep Dive:** [Jarvis & Aegis Architecture](apps/jarvis/docs/ARCHITECTURE.md)
-- 📋 **Engineering Evidence:** [Engineering Notes & Decision Matrix](docs/ENGINEERING_NOTES.md)
-- 📑 **Specifications Index:** [Core Specifications & Contracts Archive](apps/jarvis/docs/specs/README.md)
-- 💾 **Disaster Recovery Runbook:** [Backup, Restore, and Incident Rollback](apps/jarvis/docs/RECOVERY.md)
-- 🔒 **Security Policy:** [Vulnerability Reporting & Loopback Boundaries](SECURITY.md)
-
----
-
-## 📄 License & Contributing
-
-Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for details.
-
-Interested in contributing? Start with our [Contributing Guidelines](CONTRIBUTING.md). Please report security vulnerabilities responsibly according to our [Security Policy](SECURITY.md).
+[Apache License 2.0](LICENSE).
