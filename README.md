@@ -70,6 +70,13 @@ Green CI shows the code works on a Linux VM. It does not cover microphone access
 
 ### Run the tests (repo root)
 
+On Debian or Ubuntu, install these packages first. The Jarvis tests import `sounddevice`, which needs the system PortAudio library:
+
+```bash
+sudo apt-get update
+sudo apt-get install make python3-venv libportaudio2
+```
+
 ```bash
 make setup-test-env   # creates apps/jarvis/.venv and services/memory/.venv (uses python3; override with TEST_PYTHON=python3.11)
 make test             # runs test-jarvis and test-memory
