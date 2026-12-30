@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import locale
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
-
-import os
 
 from arda.utf8_boot import ensure_path, ensure_utf8
 
@@ -28,19 +30,64 @@ def _try_set(loc: str) -> bool:
         return False
 
 
+_SKIP_NO_C_LOCALE = 77
+
+
 def test_ensure_utf8_recovers_from_ascii(tmp_path):
-    if not _try_set("C"):  # ASCII/POSIX locale kur (app ortamı taklidi)
+    # Run in a fresh interpreter so PEP 538 (locale coercion) and PEP 540
+    # (UTF-8 mode, decided at startup from the parent shell locale) cannot
+    # mask or break the C-locale precondition.
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text('{"x": "em—dash — ş ı"}', encoding="utf-8")
+    app_root = Path(__file__).resolve().parents[1]
+
+    env = os.environ.copy()
+    env.pop("LC_ALL", None)
+    env["LC_CTYPE"] = "C"
+    env["LANG"] = "C"
+    env["PYTHONUTF8"] = "0"
+    env["PYTHONCOERCECLOCALE"] = "0"
+
+    script = (
+        "import locale, sys\n"
+        "sys.path.insert(0, sys.argv[2])\n"
+        "from arda.utf8_boot import ensure_utf8\n"
+        "try:\n"
+        '    locale.setlocale(locale.LC_CTYPE, "C")\n'
+        "except locale.Error:\n"
+        f"    sys.exit({_SKIP_NO_C_LOCALE})\n"
+        "if sys.flags.utf8_mode != 0:\n"
+        '    raise AssertionError(f"expected utf8_mode=0, got {sys.flags.utf8_mode}")\n'
+        'before = (locale.getpreferredencoding(False) or "").lower()\n'
+        'if "utf-8" in before or "utf8" in before:\n'
+        '    raise AssertionError(f"expected non-UTF-8 encoding in C locale, got {before!r}")\n'
+        "ensure_utf8()\n"
+        'after = (locale.getpreferredencoding(False) or "").lower()\n'
+        'if "utf-8" not in after and "utf8" not in after:\n'
+        '    raise AssertionError(f"expected UTF-8 encoding after ensure_utf8(), got {after!r}")\n'
+        "with open(sys.argv[1]) as fh:\n"
+        "    text = fh.read()\n"
+        'if "\\u2014" not in text:\n'
+        '    raise AssertionError(f"expected em-dash in decoded text, got {text!r}")\n'
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8=0", "-c", script, str(cfg), str(app_root)],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if result.returncode == _SKIP_NO_C_LOCALE:
         pytest.skip("C locale bu sistemde yok")
-    assert "utf-8" not in (locale.getpreferredencoding(False) or "").lower()
-
-    ensure_utf8()
-
-    assert "utf-8" in (locale.getpreferredencoding(False) or "").lower()
-
-    # Asıl kanıt: UTF-8 baytı içeren dosya encoding VERMEDEN açılıp okunabilmeli.
-    f = tmp_path / "cfg.json"
-    f.write_text('{"x": "em—dash — ş ı"}', encoding="utf-8")
-    assert "—" in open(f).read()  # noqa: PLW1514 — locale varsayılanını test ediyoruz
+    assert result.returncode == 0, (
+        f"subprocess failed (exit {result.returncode})\n"
+        f"stdout:\n{result.stdout}\n"
+        f"stderr:\n{result.stderr}"
+    )
 
 
 def test_ensure_utf8_idempotent_when_already_utf8():
