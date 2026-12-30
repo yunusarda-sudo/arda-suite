@@ -28,12 +28,12 @@ flowchart TD
 
 | Question | Implementation & Evidence |
 | :--- | :--- |
-| **How are tool calls permissioned?** | [Permission policy](apps/jarvis/arda/agent_permission.py), [tool registry](apps/jarvis/arda/agent_tools.py), [permission tests](apps/jarvis/tests/test_agent_permission.py) |
-| **How does a multi-step task run and get observed?** | [Executor](apps/jarvis/arda/agent_executor.py), [step verifier](apps/jarvis/arda/agent_verifier.py), [audit log](apps/jarvis/arda/agent_audit.py) |
-| **Where is task state coordinated?** | [Control plane](apps/jarvis/arda/control_plane.py), [execution bridge](apps/jarvis/arda/execution_bridge.py) |
-| **How do clients authenticate to Shared Memory?** | [MCP transport](services/memory/mcp_transport.py), [transport tests](services/memory/test_mcp_transport.py) |
-| **How is memory kept outside the application lifecycle?** | [Memory service](services/memory/mcp_server.py), [component and data boundaries](PRODUCT_LAYOUT.md) |
-| **Which design decisions are documented?** | [Jarvis architecture](apps/jarvis/docs/ARCHITECTURE.md), [Specifications index](apps/jarvis/docs/specs/README.md) |
+| **How are tool calls permissioned?** | [Permission policy](../apps/jarvis/arda/agent_permission.py), [tool registry](../apps/jarvis/arda/agent_tools.py), [permission tests](../apps/jarvis/tests/test_agent_permission.py) |
+| **How does a multi-step task run and get observed?** | [Executor](../apps/jarvis/arda/agent_executor.py), [step verifier](../apps/jarvis/arda/agent_verifier.py), [audit log](../apps/jarvis/arda/agent_audit.py) |
+| **Where is task state coordinated?** | [Control plane](../apps/jarvis/arda/control_plane.py), [execution bridge](../apps/jarvis/arda/execution_bridge.py) |
+| **How do clients authenticate to Shared Memory?** | [MCP transport](../services/memory/mcp_transport.py), [transport tests](../services/memory/test_mcp_transport.py) |
+| **How is memory kept outside the application lifecycle?** | [Memory service](../services/memory/mcp_server.py), [component and data boundaries](PRODUCT_LAYOUT.md) |
+| **Which design decisions are documented?** | [Jarvis architecture](../apps/jarvis/docs/ARCHITECTURE.md), [Specifications index](../apps/jarvis/docs/specs/README.md) |
 
 ---
 
